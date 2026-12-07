@@ -1,0 +1,484 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — Farmer Calculator (p:\Agro)
+// ============================================================================
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID (must equal request.auth.uid)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal userId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - name: string (required, 1..100 chars) - Farmer display name
+//   - email: string (optional, valid email, <= 254 chars)
+//   - phone: string (optional, 7..20 chars, digits/+/space/hyphen)
+//   - location: string (optional, 0..120 chars) - Village / Taluk / District
+//   - provider: string (optional, 'mobile' | 'google' | 'password' | 'phone')
+//   - phoneVerified: bool (optional)
+//   - favorites: list<string> (optional, <= 10 valid CalculatorId values)
+//   - recentCalculators: list<string> (optional, <= 10 valid CalculatorId values)
+//   - settings: map (optional, strictly bounded AppSettings keys)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//   - lastLoginAt: timestamp | ISO-8601 string (optional)
+//
+// Subcollection: users/{userId}/savedCalculations/{calcId}
+// Document ID: calcId (<= 128 chars)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal calcId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - calculatorId: string (required, immutable, valid CalculatorId enum)
+//   - calculatorName: string (optional, 1..100 chars)
+//   - title: string (required, 1..160 chars)
+//   - primaryLabel: string (optional, 1..100 chars)
+//   - primaryValue: string (required, 1..120 chars)
+//   - inputsSummary: list (optional, <= 25 items)
+//   - resultsSummary: list (optional, <= 25 items)
+//   - rawData: map (optional, <= 30 keys)
+//   - notes: string (optional, 0..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (required)
+//
+// Subcollection: users/{userId}/generalExpenses/{expenseId}
+// Document ID: expenseId (<= 128 chars)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal expenseId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - category: string (required, GeneralExpenseCategory enum)
+//   - amount: number (required, > 0 and <= 1000000000)
+//   - date: timestamp | YYYY-MM-DD | ISO-8601 string (required)
+//   - description: string (required, 1..500 chars)
+//   - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Subcollection: users/{userId}/cropExpenses/{recordId}
+// Document ID: recordId (<= 128 chars)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal recordId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - cropName: string (required, 1..100 chars)
+//   - landAreaAcres: number (required, > 0 and <= 1000000)
+//   - season: string (optional, 1..80 chars)
+//   - expenses: map (optional, CropExpenseBreakdown keys with non-negative numbers)
+//   - totalExpense: number (required, >= 0 and <= 1000000000)
+//   - costPerAcre: number (optional, >= 0 and <= 1000000000)
+//   - expectedIncome: number (required, >= 0 and <= 1000000000)
+//   - netProfitOrLoss: number (optional, -1000000000..1000000000)
+//   - date: timestamp | YYYY-MM-DD | ISO-8601 string (optional)
+//   - notes: string (optional, 0..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (optional, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (optional)
+//
+// Collection: feedback/{feedbackId}
+// Document ID: feedbackId (<= 128 chars)
+// Access: Signed-in users may create only; read/update/delete denied to clients.
+// Fields:
+//   - id: string (optional, 1..128 chars, must equal feedbackId)
+//   - uid: string (optional, 1..128 chars, must equal request.auth.uid)
+//   - category: string (required, 1..80 chars)
+//   - message: string (required, 1..2000 chars)
+//   - stars: int (optional, 1..5)
+//   - contact: string (optional, 0..120 chars)
+//   - language: string (optional, 1..10 chars)
+//   - location: string (optional, 0..120 chars)
+//   - createdAt: timestamp | ISO-8601 string (optional)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+             validString(request.resource.data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidPhone(phone) {
+      return phone is string &&
+             phone.size() >= 7 &&
+             phone.size() <= 20 &&
+             phone.matches("^\\+?[0-9\\- ]{7,20}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() <= 40 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidShortDate(dateStr) {
+      return dateStr is string &&
+             dateStr.size() == 10 &&
+             dateStr.matches("^\\d{4}-\\d{2}-\\d{2}$");
+    }
+
+    function isValidTimestampOrIso(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    function isValidDateField(val) {
+      return val is timestamp || isValidShortDate(val) || isValidDateString(val);
+    }
+
+    function isValidPositiveNumber(val, maxVal) {
+      return val is number && val > 0 && val <= maxVal;
+    }
+
+    function isValidNonNegativeNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isValidCalculatorId(calcId) {
+      return calcId in [
+        'tractor',
+        'land-measurement',
+        'jcb',
+        'tractor-area',
+        'general-expenses',
+        'crop',
+        'crop-expenses',
+        'interest',
+        'emi',
+        'sip'
+      ];
+    }
+
+    function isValidCalculatorIdList(listVal) {
+      let validIds = [
+        'tractor',
+        'land-measurement',
+        'jcb',
+        'tractor-area',
+        'general-expenses',
+        'crop',
+        'crop-expenses',
+        'interest',
+        'emi',
+        'sip'
+      ];
+      return listVal is list &&
+             listVal.size() <= 10 &&
+             listVal.hasOnly(validIds);
+    }
+
+    // ========================================================================
+    // Domain Validators
+    // ========================================================================
+
+    function isValidUserSettings(s) {
+      return s is map &&
+             s.keys().hasOnly([
+               'theme',
+               'language',
+               'farmerName',
+               'location',
+               'defaultDieselPrice',
+               'defaultLandUnit',
+               'showCalculationSteps',
+               'googleMapsApiKey'
+             ]) &&
+             (!('theme' in s) || s.theme in ['light', 'dark']) &&
+             (!('language' in s) || s.language in ['en', 'ta', 'hi', 'te', 'kn', 'ml', 'mr', 'gu', 'pa', 'bn']) &&
+             (!('farmerName' in s) || validString(s.farmerName, 0, 100)) &&
+             (!('location' in s) || validString(s.location, 0, 120)) &&
+             (!('defaultDieselPrice' in s) || isValidNonNegativeNumber(s.defaultDieselPrice, 10000)) &&
+             (!('defaultLandUnit' in s) || s.defaultLandUnit in ['acre', 'cent', 'hectare', 'sqft', 'sqm', 'sqyd', 'ground', 'kuzhi', 'maa']) &&
+             (!('showCalculationSteps' in s) || s.showCalculationSteps is bool) &&
+             (!('googleMapsApiKey' in s) || validString(s.googleMapsApiKey, 0, 128));
+    }
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'name',
+               'email',
+               'phone',
+               'location',
+               'provider',
+               'phoneVerified',
+               'favorites',
+               'recentCalculators',
+               'settings',
+               'createdAt',
+               'updatedAt',
+               'lastLoginAt'
+             ]) &&
+             hasRequiredFields(['name', 'createdAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == userId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             validString(data.name, 1, 100) &&
+             (!('email' in data) || isValidEmail(data.email)) &&
+             (!('phone' in data) || isValidPhone(data.phone)) &&
+             isValidOptionalString('location', 0, 120) &&
+             (!('provider' in data) || data.provider in ['mobile', 'google', 'password', 'phone']) &&
+             (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+             (!('favorites' in data) || isValidCalculatorIdList(data.favorites)) &&
+             (!('recentCalculators' in data) || isValidCalculatorIdList(data.recentCalculators)) &&
+             (!('settings' in data) || isValidUserSettings(data.settings)) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt)) &&
+             (!('lastLoginAt' in data) || isValidTimestampOrIso(data.lastLoginAt));
+    }
+
+    function isValidSavedCalculation(data, userId, calcId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'calculatorId',
+               'calculatorName',
+               'title',
+               'primaryLabel',
+               'primaryValue',
+               'inputsSummary',
+               'resultsSummary',
+               'rawData',
+               'notes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['title', 'calculatorId', 'primaryValue', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == calcId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             isValidCalculatorId(data.calculatorId) &&
+             isValidOptionalString('calculatorName', 1, 100) &&
+             validString(data.title, 1, 160) &&
+             isValidOptionalString('primaryLabel', 1, 100) &&
+             validString(data.primaryValue, 1, 120) &&
+             (!('inputsSummary' in data) || (data.inputsSummary is list && data.inputsSummary.size() <= 25)) &&
+             (!('resultsSummary' in data) || (data.resultsSummary is list && data.resultsSummary.size() <= 25)) &&
+             (!('rawData' in data) || (data.rawData is map && data.rawData.keys().size() <= 30)) &&
+             isValidOptionalString('notes', 0, 1000) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             isValidTimestampOrIso(data.updatedAt);
+    }
+
+    function isValidGeneralExpense(data, userId, expenseId) {
+      let validCategories = [
+        'Labour',
+        'Transport',
+        'Equipment',
+        'Electricity',
+        'Water',
+        'Maintenance',
+        'Other'
+      ];
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'category',
+               'amount',
+               'date',
+               'description',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['category', 'amount', 'date', 'description']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == expenseId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             data.category in validCategories &&
+             isValidPositiveNumber(data.amount, 1000000000) &&
+             isValidDateField(data.date) &&
+             validString(data.description, 1, 500) &&
+             (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt));
+    }
+
+    function isValidCropExpenseBreakdown(exp) {
+      return exp is map &&
+             exp.keys().hasOnly([
+               'landPreparation',
+               'seeds',
+               'fertilizers',
+               'pesticides',
+               'irrigation',
+               'labour',
+               'harvesting',
+               'transportation',
+               'other'
+             ]) &&
+             (!('landPreparation' in exp) || isValidNonNegativeNumber(exp.landPreparation, 1000000000)) &&
+             (!('seeds' in exp) || isValidNonNegativeNumber(exp.seeds, 1000000000)) &&
+             (!('fertilizers' in exp) || isValidNonNegativeNumber(exp.fertilizers, 1000000000)) &&
+             (!('pesticides' in exp) || isValidNonNegativeNumber(exp.pesticides, 1000000000)) &&
+             (!('irrigation' in exp) || isValidNonNegativeNumber(exp.irrigation, 1000000000)) &&
+             (!('labour' in exp) || isValidNonNegativeNumber(exp.labour, 1000000000)) &&
+             (!('harvesting' in exp) || isValidNonNegativeNumber(exp.harvesting, 1000000000)) &&
+             (!('transportation' in exp) || isValidNonNegativeNumber(exp.transportation, 1000000000)) &&
+             (!('other' in exp) || isValidNonNegativeNumber(exp.other, 1000000000));
+    }
+
+    function isValidCropExpense(data, userId, recordId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'cropName',
+               'landAreaAcres',
+               'season',
+               'expenses',
+               'totalExpense',
+               'costPerAcre',
+               'expectedIncome',
+               'netProfitOrLoss',
+               'date',
+               'notes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['cropName', 'landAreaAcres', 'totalExpense', 'expectedIncome']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == recordId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             validString(data.cropName, 1, 100) &&
+             isValidPositiveNumber(data.landAreaAcres, 1000000) &&
+             isValidOptionalString('season', 1, 80) &&
+             (!('expenses' in data) || isValidCropExpenseBreakdown(data.expenses)) &&
+             isValidNonNegativeNumber(data.totalExpense, 1000000000) &&
+             (!('costPerAcre' in data) || isValidNonNegativeNumber(data.costPerAcre, 1000000000)) &&
+             isValidNonNegativeNumber(data.expectedIncome, 1000000000) &&
+             (!('netProfitOrLoss' in data) || (data.netProfitOrLoss is number && data.netProfitOrLoss >= -1000000000 && data.netProfitOrLoss <= 1000000000)) &&
+             (!('date' in data) || isValidDateField(data.date)) &&
+             isValidOptionalString('notes', 0, 1000) &&
+             (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt)) &&
+             (!('updatedAt' in data) || isValidTimestampOrIso(data.updatedAt));
+    }
+
+    function isValidFeedback(data, feedbackId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'category',
+               'message',
+               'stars',
+               'contact',
+               'language',
+               'location',
+               'createdAt'
+             ]) &&
+             hasRequiredFields(['category', 'message']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == feedbackId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == request.auth.uid)) &&
+             validString(data.category, 1, 80) &&
+             validString(data.message, 1, 2000) &&
+             (!('stars' in data) || (data.stars is int && data.stars >= 1 && data.stars <= 5)) &&
+             isValidOptionalString('contact', 0, 120) &&
+             isValidOptionalString('language', 1, 10) &&
+             isValidOptionalString('location', 0, 120) &&
+             (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt));
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // User profiles: strict owner-only access (prevents PII leakage and privilege escalation)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       uidUnchanged() &&
+                       isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']) &&
+                       isValidUser(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+
+      // Saved farm calculations (owner-only CRUD with strict schema validation)
+      match /savedCalculations/{calcId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         isValidSavedCalculation(request.resource.data, userId, calcId);
+        allow update: if isOwner(userId) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt', 'calculatorId']) &&
+                         isValidSavedCalculation(request.resource.data, userId, calcId);
+        allow delete: if isOwner(userId);
+      }
+
+      // General farm expenses (owner-only CRUD with positive amount & category validation)
+      match /generalExpenses/{expenseId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         isValidGeneralExpense(request.resource.data, userId, expenseId);
+        allow update: if isOwner(userId) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']) &&
+                         isValidGeneralExpense(request.resource.data, userId, expenseId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Crop-wise expense & profit records (owner-only CRUD with numeric & breakdown validation)
+      match /cropExpenses/{recordId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         isValidCropExpense(request.resource.data, userId, recordId);
+        allow update: if isOwner(userId) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']) &&
+                         isValidCropExpense(request.resource.data, userId, recordId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // User feedback & ratings: signed-in users may submit; client reads/edits/deletes denied
+    match /feedback/{feedbackId} {
+      allow create: if isAuthenticated() &&
+                       uidUnchanged() &&
+                       isValidFeedback(request.resource.data, feedbackId);
+      allow read, update, delete: if false;
+    }
+
+    // ========================================================================
+    // Default Deny
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

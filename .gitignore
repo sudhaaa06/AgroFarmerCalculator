@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules
+dist
+*.tsbuildinfo
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Firebase cache & logs
+.firebase
+firebase-debug.log
+firestore-debug.log
+
+# Editor
+.DS_Store

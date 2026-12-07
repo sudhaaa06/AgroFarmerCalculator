@@ -1,0 +1,25 @@
+{
+  "name": "Farmer Calculator — Smart Agri & Finance Toolkit",
+  "short_name": "Farmer Calc",
+  "description": "All-in-one Indian farmer calculator for tractor, JCB, land satellite measurement, crop profits, expenses, EMI, and SIP.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8FAF7",
+  "theme_color": "#15803D",
+  "categories": ["productivity", "finance", "utilities"],
+  "icons": [
+    {
+      "src": "/logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

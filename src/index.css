@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-agro-green: #15803d;
+  --color-agro-dark: #14532d;
+  --color-agro-light: #dcfce7;
+  --color-agro-bg: #f8faf7;
+  --color-agro-text: #1f2937;
+  --color-agro-muted: #6b7280;
+  --color-agro-yellow: #eab308;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  body {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+@keyframes loadingBar {
+  0% {
+    width: 20%;
+    transform: translateX(-20%);
+  }
+  50% {
+    width: 65%;
+    transform: translateX(35%);
+  }
+  100% {
+    width: 30%;
+    transform: translateX(260%);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
