@@ -1,5 +1,5 @@
-const CACHE_NAME = 'farmer-calculator-v1';
-const CORE_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/logo.jpg'];
+const CACHE_NAME = 'farmer-calculator-v2';
+const CORE_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/logo.png', '/loading-tractor.png', '/morning-farm.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

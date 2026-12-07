@@ -19,7 +19,6 @@ import { LAND_UNITS } from '../utils/calculations';
 import { InstallAppModal } from './ui/InstallAppModal';
 import { LanguageSelector } from './ui/LanguageSelector';
 import { CommunitySupportSection } from './settings/CommunitySupportSection';
-import { FirebaseConnectCard } from './settings/FirebaseConnectCard';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -127,9 +126,6 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
       </section>
-
-      {/* Firebase Cloud Connection */}
-      <FirebaseConnectCard />
 
       {/* Mobile App & Android APK Install */}
       <section className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

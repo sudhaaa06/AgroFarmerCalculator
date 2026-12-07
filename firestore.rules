@@ -83,6 +83,96 @@ rules_version = '2';
 //   - location: string (optional, 0..120 chars)
 //   - createdAt: timestamp | ISO-8601 string (optional)
 //
+// Subcollection: users/{userId}/landRecords/{recordId}
+// Document ID: recordId (<= 128 chars)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal recordId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - plotName: string (required, 1..120 chars)
+//   - surveyNumber: string (optional, 0..80 chars)
+//   - village: string (optional, 0..120 chars)
+//   - district: string (optional, 0..120 chars)
+//   - areaAcres: number (required, > 0 and <= 1000000)
+//   - soilType: string (optional, 0..80 chars)
+//   - irrigationType: string (optional, 0..80 chars)
+//   - notes: string (optional, 0..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (required)
+//
+// Subcollection: users/{userId}/harvestRecords/{recordId}
+// Document ID: recordId (<= 128 chars)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal recordId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - landRecordId: string (optional, 0..128 chars)
+//   - plotName: string (optional, 0..120 chars)
+//   - cropName: string (required, 1..100 chars)
+//   - season: string (optional, 0..80 chars)
+//   - areaAcres: number (required, > 0 and <= 1000000)
+//   - sowingDate: timestamp | YYYY-MM-DD | ISO-8601 string (optional)
+//   - harvestDate: timestamp | YYYY-MM-DD | ISO-8601 string (optional)
+//   - yieldQuintals: number (optional, >= 0 and <= 1000000000)
+//   - pricePerQuintal: number (optional, >= 0 and <= 1000000000)
+//   - grossIncome: number (optional, >= 0 and <= 1000000000)
+//   - totalExpense: number (optional, >= 0 and <= 1000000000)
+//   - netProfitOrLoss: number (optional, -1000000000..1000000000)
+//   - status: string (required, 'growing' | 'harvested')
+//   - notes: string (optional, 0..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (required)
+//
+// Subcollection: users/{userId}/cropCalendar/{taskId}
+// Document ID: taskId (<= 128 chars)
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal taskId)
+//   - uid: string (optional, immutable, 1..128 chars, must equal userId)
+//   - cropName: string (required, 1..100 chars)
+//   - taskTitle: string (required, 1..160 chars)
+//   - taskType: string (required, 'sowing' | 'fertilizer' | 'irrigation' | 'pest' | 'harvest' | 'other')
+//   - dueDate: timestamp | YYYY-MM-DD | ISO-8601 string (required)
+//   - completed: bool (required)
+//   - reminderEnabled: bool (optional)
+//   - notes: string (optional, 0..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (required)
+//
+// Collection: machineryListings/{listingId}
+// Document ID: listingId (<= 128 chars)
+// Access: Authenticated read (marketplace discovery); owner-only create/update/delete.
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal listingId)
+//   - ownerUid: string (required, immutable, 1..128 chars, must equal request.auth.uid on create)
+//   - ownerName: string (required, 1..100 chars)
+//   - phone: string (required, 7..20 chars, digits/+/space/hyphen)
+//   - district: string (required, 1..100 chars)
+//   - taluk: string (optional, 0..100 chars)
+//   - machineType: string (required, 'tractor' | 'jcb' | 'harvester' | 'rotavator' | 'drone' | 'tiller')
+//   - title: string (required, 1..160 chars)
+//   - ratePerHour: number (optional, >= 0 and <= 1000000)
+//   - ratePerAcre: number (optional, >= 0 and <= 1000000)
+//   - available: bool (required)
+//   - specs: string (optional, 0..500 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (required)
+//
+// Collection: machineryBookings/{bookingId}
+// Document ID: bookingId (<= 128 chars)
+// Access: Read/update by requesterUid or ownerUid; create/delete by requesterUid only.
+// Fields:
+//   - id: string (optional, immutable, 1..128 chars, must equal bookingId)
+//   - listingId: string (required, immutable, 1..128 chars)
+//   - machineTitle: string (required, 1..160 chars)
+//   - ownerUid: string (required, immutable, 1..128 chars)
+//   - requesterUid: string (required, immutable, 1..128 chars, must equal request.auth.uid on create)
+//   - requesterName: string (required, 1..100 chars)
+//   - requesterPhone: string (required, 7..20 chars, digits/+/space/hyphen)
+//   - workDate: timestamp | YYYY-MM-DD | ISO-8601 string (required)
+//   - estimatedUnits: number (required, > 0 and <= 1000000)
+//   - status: string (required, 'requested' on create; 'requested' | 'accepted' | 'declined' | 'completed' | 'cancelled' on update)
+//   - notes: string (optional, 0..1000 chars)
+//   - createdAt: timestamp | ISO-8601 string (required, immutable)
+//   - updatedAt: timestamp | ISO-8601 string (required)
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -410,6 +500,191 @@ service cloud.firestore {
              (!('createdAt' in data) || isValidTimestampOrIso(data.createdAt));
     }
 
+    function isValidLandRecord(data, userId, recordId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'plotName',
+               'surveyNumber',
+               'village',
+               'district',
+               'areaAcres',
+               'soilType',
+               'irrigationType',
+               'notes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['plotName', 'areaAcres', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == recordId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             validString(data.plotName, 1, 120) &&
+             isValidOptionalString('surveyNumber', 0, 80) &&
+             isValidOptionalString('village', 0, 120) &&
+             isValidOptionalString('district', 0, 120) &&
+             isValidPositiveNumber(data.areaAcres, 1000000) &&
+             isValidOptionalString('soilType', 0, 80) &&
+             isValidOptionalString('irrigationType', 0, 80) &&
+             isValidOptionalString('notes', 0, 1000) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             isValidTimestampOrIso(data.updatedAt);
+    }
+
+    function isValidHarvestRecord(data, userId, recordId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'landRecordId',
+               'plotName',
+               'cropName',
+               'season',
+               'areaAcres',
+               'sowingDate',
+               'harvestDate',
+               'yieldQuintals',
+               'pricePerQuintal',
+               'grossIncome',
+               'totalExpense',
+               'netProfitOrLoss',
+               'status',
+               'notes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['cropName', 'areaAcres', 'status', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == recordId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             isValidOptionalString('landRecordId', 0, 128) &&
+             isValidOptionalString('plotName', 0, 120) &&
+             validString(data.cropName, 1, 100) &&
+             isValidOptionalString('season', 0, 80) &&
+             isValidPositiveNumber(data.areaAcres, 1000000) &&
+             (!('sowingDate' in data) || isValidDateField(data.sowingDate)) &&
+             (!('harvestDate' in data) || isValidDateField(data.harvestDate)) &&
+             (!('yieldQuintals' in data) || isValidNonNegativeNumber(data.yieldQuintals, 1000000000)) &&
+             (!('pricePerQuintal' in data) || isValidNonNegativeNumber(data.pricePerQuintal, 1000000000)) &&
+             (!('grossIncome' in data) || isValidNonNegativeNumber(data.grossIncome, 1000000000)) &&
+             (!('totalExpense' in data) || isValidNonNegativeNumber(data.totalExpense, 1000000000)) &&
+             (!('netProfitOrLoss' in data) || (data.netProfitOrLoss is number && data.netProfitOrLoss >= -1000000000 && data.netProfitOrLoss <= 1000000000)) &&
+             data.status in ['growing', 'harvested'] &&
+             isValidOptionalString('notes', 0, 1000) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             isValidTimestampOrIso(data.updatedAt);
+    }
+
+    function isValidCropCalendarTask(data, userId, taskId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'uid',
+               'cropName',
+               'taskTitle',
+               'taskType',
+               'dueDate',
+               'completed',
+               'reminderEnabled',
+               'notes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['cropName', 'taskTitle', 'taskType', 'dueDate', 'completed', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == taskId)) &&
+             (!('uid' in data) || (validString(data.uid, 1, 128) && data.uid == userId)) &&
+             validString(data.cropName, 1, 100) &&
+             validString(data.taskTitle, 1, 160) &&
+             data.taskType in ['sowing', 'fertilizer', 'irrigation', 'pest', 'harvest', 'other'] &&
+             isValidDateField(data.dueDate) &&
+             data.completed is bool &&
+             (!('reminderEnabled' in data) || data.reminderEnabled is bool) &&
+             isValidOptionalString('notes', 0, 1000) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             isValidTimestampOrIso(data.updatedAt);
+    }
+
+    function isValidMachineryListing(data, listingId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'ownerUid',
+               'ownerName',
+               'phone',
+               'district',
+               'taluk',
+               'machineType',
+               'title',
+               'ratePerHour',
+               'ratePerAcre',
+               'available',
+               'specs',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['ownerUid', 'ownerName', 'phone', 'district', 'machineType', 'title', 'available', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == listingId)) &&
+             validString(data.ownerUid, 1, 128) &&
+             validString(data.ownerName, 1, 100) &&
+             isValidPhone(data.phone) &&
+             validString(data.district, 1, 100) &&
+             isValidOptionalString('taluk', 0, 100) &&
+             data.machineType in ['tractor', 'jcb', 'harvester', 'rotavator', 'drone', 'tiller'] &&
+             validString(data.title, 1, 160) &&
+             (!('ratePerHour' in data) || isValidNonNegativeNumber(data.ratePerHour, 1000000)) &&
+             (!('ratePerAcre' in data) || isValidNonNegativeNumber(data.ratePerAcre, 1000000)) &&
+             data.available is bool &&
+             isValidOptionalString('specs', 0, 500) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             isValidTimestampOrIso(data.updatedAt);
+    }
+
+    function isValidMachineryBooking(data, bookingId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'listingId',
+               'machineTitle',
+               'ownerUid',
+               'requesterUid',
+               'requesterName',
+               'requesterPhone',
+               'workDate',
+               'estimatedUnits',
+               'status',
+               'notes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields(['listingId', 'machineTitle', 'ownerUid', 'requesterUid', 'requesterName', 'requesterPhone', 'workDate', 'estimatedUnits', 'status', 'createdAt', 'updatedAt']) &&
+             (!('id' in data) || (validString(data.id, 1, 128) && data.id == bookingId)) &&
+             validString(data.listingId, 1, 128) &&
+             validString(data.machineTitle, 1, 160) &&
+             validString(data.ownerUid, 1, 128) &&
+             validString(data.requesterUid, 1, 128) &&
+             validString(data.requesterName, 1, 100) &&
+             isValidPhone(data.requesterPhone) &&
+             isValidDateField(data.workDate) &&
+             isValidPositiveNumber(data.estimatedUnits, 1000000) &&
+             data.status in ['requested', 'accepted', 'declined', 'completed', 'cancelled'] &&
+             isValidOptionalString('notes', 0, 1000) &&
+             isValidTimestampOrIso(data.createdAt) &&
+             isValidTimestampOrIso(data.updatedAt);
+    }
+
+    function isValidMachineryBookingUpdate() {
+      let isOwner = resource.data.ownerUid == request.auth.uid;
+      let isRequester = resource.data.requesterUid == request.auth.uid;
+      let prevStatus = resource.data.status;
+      let newStatus = request.resource.data.status;
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let ownerAllowedFields = isRequester || changedKeys.hasOnly(['status', 'notes', 'updatedAt']);
+      let requesterAllowedFields = prevStatus == 'requested' || changedKeys.hasOnly(['status', 'notes', 'updatedAt']);
+      let validOwnerTransition =
+        newStatus == prevStatus ||
+        (prevStatus == 'requested' && newStatus in ['accepted', 'declined', 'completed', 'cancelled']) ||
+        (prevStatus == 'accepted' && newStatus in ['declined', 'completed', 'cancelled']);
+      let validRequesterTransition =
+        newStatus == prevStatus ||
+        (prevStatus in ['requested', 'accepted'] && newStatus == 'cancelled');
+      return (isOwner && ownerAllowedFields && validOwnerTransition) ||
+             (isRequester && requesterAllowedFields && validRequesterTransition);
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -464,6 +739,78 @@ service cloud.firestore {
                          isValidCropExpense(request.resource.data, userId, recordId);
         allow delete: if isOwner(userId);
       }
+
+      // Land plots / field records (owner-only CRUD with plot & acreage validation)
+      match /landRecords/{recordId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         isValidLandRecord(request.resource.data, userId, recordId);
+        allow update: if isOwner(userId) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']) &&
+                         isValidLandRecord(request.resource.data, userId, recordId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Harvest & yield profit/loss records (owner-only CRUD with status & financial bounds)
+      match /harvestRecords/{recordId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         isValidHarvestRecord(request.resource.data, userId, recordId);
+        allow update: if isOwner(userId) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']) &&
+                         isValidHarvestRecord(request.resource.data, userId, recordId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Crop calendar tasks & reminders (owner-only CRUD with taskType & date validation)
+      match /cropCalendar/{taskId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         uidUnchanged() &&
+                         isValidCropCalendarTask(request.resource.data, userId, taskId);
+        allow update: if isOwner(userId) &&
+                         uidNotModified() &&
+                         areImmutableFieldsUnchanged(['id', 'uid', 'createdAt']) &&
+                         isValidCropCalendarTask(request.resource.data, userId, taskId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Machinery hire marketplace listings: authenticated discovery; owner-only writes
+    match /machineryListings/{listingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+                       request.resource.data.ownerUid == request.auth.uid &&
+                       isValidMachineryListing(request.resource.data, listingId);
+      allow update: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['id', 'ownerUid', 'createdAt']) &&
+                       isValidMachineryListing(request.resource.data, listingId);
+      allow delete: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Machinery booking requests: participant read/update; requester create/delete
+    match /machineryBookings/{bookingId} {
+      allow read: if isAuthenticated() &&
+                     (resource.data.requesterUid == request.auth.uid ||
+                      resource.data.ownerUid == request.auth.uid);
+      allow create: if isAuthenticated() &&
+                       request.resource.data.requesterUid == request.auth.uid &&
+                       request.resource.data.status == 'requested' &&
+                       isValidMachineryBooking(request.resource.data, bookingId);
+      allow update: if isAuthenticated() &&
+                       (resource.data.requesterUid == request.auth.uid ||
+                        resource.data.ownerUid == request.auth.uid) &&
+                       areImmutableFieldsUnchanged(['id', 'listingId', 'ownerUid', 'requesterUid', 'createdAt']) &&
+                       isValidMachineryBookingUpdate() &&
+                       isValidMachineryBooking(request.resource.data, bookingId);
+      allow delete: if isAuthenticated() &&
+                       resource.data.requesterUid == request.auth.uid;
     }
 
     // User feedback & ratings: signed-in users may submit; client reads/edits/deletes denied

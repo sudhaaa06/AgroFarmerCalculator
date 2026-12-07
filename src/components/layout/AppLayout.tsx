@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Bookmark,
   Calculator,
-  Download,
   History,
   Home,
   Info,
@@ -11,26 +10,30 @@ import {
   Menu,
   Moon,
   Settings,
+  Sprout,
   Sun,
   UserCheck,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { NavPage } from '../../types/calculator';
 import { maskPhone } from '../../utils/authStorage';
 import { BrandLogo } from '../ui/BrandLogo';
-import { InstallAppModal } from '../ui/InstallAppModal';
 import { LanguageSelector } from '../ui/LanguageSelector';
+import { VoiceAssistantButton } from '../voice/VoiceAssistantButton';
 
 const NAV_ITEMS: Array<{
   id: NavPage;
-  labelKey: 'navHome' | 'navCalculators' | 'navSaved' | 'navExpenses' | 'navSettings' | 'navAbout';
+  labelKey?: 'navHome' | 'navCalculators' | 'navSaved' | 'navExpenses' | 'navSettings' | 'navAbout';
+  fallbackLabel?: string;
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'home', labelKey: 'navHome', icon: Home },
   { id: 'calculators', labelKey: 'navCalculators', icon: Calculator },
+  { id: 'agri-hub', fallbackLabel: 'Agri Hub', icon: Sprout },
   { id: 'saved', labelKey: 'navSaved', icon: Bookmark },
   { id: 'expenses', labelKey: 'navExpenses', icon: History },
   { id: 'settings', labelKey: 'navSettings', icon: Settings },
@@ -48,14 +51,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     savedCalculations,
     generalExpenses,
     cropExpenses,
+    isOnline,
+    pendingSyncCount,
+    syncOfflineQueueNow,
     toast,
   } = useApp();
 
   const { currentUser, openAuthModal, logout } = useAuth();
-  const { canNativeInstall, isInstalled, triggerInstall } = usePwaInstall();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [installModalOpen, setInstallModalOpen] = useState(false);
 
   const toggleTheme = () => {
     updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' });
@@ -115,7 +119,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       isActive ? 'text-[#15803D] dark:text-emerald-400' : ''
                     }`}
                   />
-                  <span>{dict[item.labelKey]}</span>
+                  <span>{item.labelKey ? dict[item.labelKey] : item.fallbackLabel}</span>
                 </span>
                 {badgeCount > 0 && (
                   <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[#15803D]/15 text-[#14532D] dark:bg-emerald-900 dark:text-emerald-200">
@@ -180,21 +184,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
           <LanguageSelector variant="compact" />
 
-          {!isInstalled && (
-            <button
-              type="button"
-              onClick={() => setInstallModalOpen(true)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#DCFCE7]/80 hover:bg-[#DCFCE7] text-[#14532D] dark:bg-emerald-950/70 dark:text-emerald-300 text-sm font-bold transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <Download className="w-4 h-4 text-[#15803D] dark:text-emerald-400" />
-                <span>Install Mobile / APK</span>
-              </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#15803D] text-white">
-                App
-              </span>
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <VoiceAssistantButton />
+          </div>
 
           <button
             type="button"
@@ -214,12 +206,30 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             </span>
           </button>
 
-          <div className="rounded-xl bg-[#DCFCE7]/60 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900 p-3">
-            <p className="text-xs font-bold text-[#14532D] dark:text-emerald-300">
-              {dict.offlineReady}
-            </p>
-            <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
-              {dict.offlineDesc}
+          <div className="rounded-xl bg-[#DCFCE7]/60 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900 p-3 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#14532D] dark:text-emerald-300 flex items-center gap-1.5">
+                {isOnline ? (
+                  <Wifi className="w-3.5 h-3.5 text-[#15803D]" />
+                ) : (
+                  <WifiOff className="w-3.5 h-3.5 text-amber-600" />
+                )}
+                <span>{isOnline ? dict.offlineReady : 'Offline Mode Active'}</span>
+              </p>
+              {isOnline && pendingSyncCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void syncOfflineQueueNow()}
+                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#15803D] text-white"
+                >
+                  Sync ({pendingSyncCount})
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-600 dark:text-gray-400">
+              {pendingSyncCount > 0
+                ? `${pendingSyncCount} record(s) queued — auto-syncs when online.`
+                : dict.offlineDesc}
             </p>
           </div>
         </div>
@@ -246,17 +256,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {!isInstalled && (
-              <button
-                type="button"
-                onClick={() => setInstallModalOpen(true)}
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#DCFCE7] text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300 text-xs font-bold"
-                title="Install Mobile App / APK"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">App</span>
-              </button>
-            )}
+            <VoiceAssistantButton compact />
             {currentUser ? (
               <button
                 type="button"
@@ -335,26 +335,13 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                         }`}
                       >
                         <Icon className="w-5 h-5" />
-                        <span>{dict[item.labelKey]}</span>
+                        <span>{item.labelKey ? dict[item.labelKey] : item.fallbackLabel}</span>
                       </button>
                     );
                   })}
                 </nav>
               </div>
               <div className="space-y-2.5">
-                {!isInstalled && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setInstallModalOpen(true);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#DCFCE7] text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300 text-sm font-bold"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Install Mobile App / APK</span>
-                  </button>
-                )}
                 {currentUser ? (
                   <button
                     type="button"
@@ -415,7 +402,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               >
                 <Icon className="w-5 h-5" />
                 <span className="text-[11px] mt-0.5 truncate max-w-full px-1">
-                  {dict[item.labelKey]}
+                  {item.labelKey ? dict[item.labelKey] : item.fallbackLabel}
                 </span>
               </button>
             );
@@ -439,14 +426,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </div>
         </div>
       )}
-
-      <InstallAppModal
-        open={installModalOpen}
-        onClose={() => setInstallModalOpen(false)}
-        canNativeInstall={canNativeInstall}
-        isInstalled={isInstalled}
-        onNativeInstall={triggerInstall}
-      />
     </div>
   );
 };

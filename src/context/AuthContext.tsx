@@ -8,11 +8,16 @@ import React, {
 } from 'react';
 import {
   ConfirmationResult,
+  createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   RecaptchaVerifier,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
 } from 'firebase/auth';
@@ -88,6 +93,17 @@ interface AuthContextValue {
     name?: string;
     email?: string;
   }) => Promise<AuthResult>;
+  signUpWithEmailPassword: (params: {
+    name: string;
+    email: string;
+    password: string;
+    location?: string;
+  }) => Promise<AuthResult>;
+  loginWithEmailPassword: (
+    email: string,
+    password: string
+  ) => Promise<AuthResult>;
+  sendEmailPasswordReset: (email: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
 }
 
@@ -138,9 +154,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
   const [pendingOtp, setPendingOtp] = useState<PendingOtp | null>(null);
 
-  // Listen to live Firebase Auth state when Firebase is connected
+  // Listen to live Firebase Auth state & redirect results when Firebase is connected
   useEffect(() => {
     if (!firebaseServices) return;
+    getRedirectResult(firebaseServices.auth).catch(() => {
+      // Ignore redirect probe errors
+    });
     const unsub = onAuthStateChanged(firebaseServices.auth, (user) => {
       if (user) {
         const cleanPhone = user.phoneNumber
@@ -565,6 +584,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (firebaseServices && !params?.email) {
         try {
           const provider = new GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
           const result = await signInWithPopup(firebaseServices.auth, provider);
           setAuthModalOpen(false);
           showToast(
@@ -575,12 +595,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           return { ok: true };
         } catch (error: unknown) {
           const msg = error instanceof Error ? error.message : '';
-          if (msg.includes('auth/operation-not-allowed')) {
+          if (msg.includes('auth/popup-blocked')) {
+            try {
+              const provider = new GoogleAuthProvider();
+              provider.setCustomParameters({ prompt: 'select_account' });
+              await signInWithRedirect(firebaseServices.auth, provider);
+              return { ok: true };
+            } catch (redirErr: unknown) {
+              return {
+                ok: false,
+                message: mapFirebaseAuthError(
+                  redirErr,
+                  'Google Sign-In redirect failed.'
+                ),
+              };
+            }
+          }
+          if (
+            msg.includes('auth/operation-not-allowed') ||
+            msg.includes('auth/unauthorized-domain')
+          ) {
             return {
               ok: false,
               fallbackToPicker: true,
               message:
-                'Firebase Google provider is not enabled yet — you can sign in below or enable Google in Firebase Console.',
+                'Sign in with your Gmail address below (enable Google Sign-In in Firebase Console for 1-tap OAuth popup).',
             };
           }
           return {
@@ -596,7 +635,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return {
           ok: false,
-          message: 'Please enter a valid Google email address.',
+          message: 'Please enter a valid Gmail / Google email address.',
         };
       }
       const cleanName = name.trim() || cleanEmail.split('@')[0];
@@ -639,6 +678,178 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     [firebaseServices, users, startSessionForUser, showToast]
   );
 
+  const signUpWithEmailPassword = useCallback(
+    async (params: {
+      name: string;
+      email: string;
+      password: string;
+      location?: string;
+    }): Promise<AuthResult> => {
+      const cleanName = params.name.trim();
+      const cleanEmail = params.email.trim().toLowerCase();
+      if (cleanName.length < 2) {
+        return { ok: false, message: 'Please enter your full name.' };
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { ok: false, message: 'Please enter a valid Gmail / email address.' };
+      }
+      const passErr = validatePassword(params.password);
+      if (passErr) return { ok: false, message: passErr };
+
+      if (firebaseServices) {
+        try {
+          const cred = await createUserWithEmailAndPassword(
+            firebaseServices.auth,
+            cleanEmail,
+            params.password
+          );
+          await updateProfile(cred.user, { displayName: cleanName });
+          if (params.location?.trim()) {
+            updateSettings({ location: params.location.trim() });
+          }
+          setAuthModalOpen(false);
+          showToast(`Welcome, ${cleanName}! Account created.`);
+          return { ok: true };
+        } catch (error: unknown) {
+          const msg = error instanceof Error ? error.message : '';
+          if (!msg.includes('auth/operation-not-allowed')) {
+            return {
+              ok: false,
+              message: mapFirebaseAuthError(error, 'Email sign-up failed.'),
+            };
+          }
+          // Fall through cleanly to local salted-hash Gmail account if Email/Password isn't enabled in Console yet
+        }
+      }
+
+      if (users.some((u) => u.email?.toLowerCase() === cleanEmail)) {
+        return {
+          ok: false,
+          message: 'This Gmail address is already registered. Please log in.',
+        };
+      }
+
+      const salt = generateSalt();
+      const passwordHash = await hashPassword(params.password, salt);
+      const now = new Date().toISOString();
+      const newUser: UserAccount = {
+        id: createId('usr'),
+        name: cleanName,
+        email: cleanEmail,
+        location: params.location?.trim() || undefined,
+        provider: 'google',
+        phoneVerified: false,
+        passwordHash,
+        passwordSalt: salt,
+        createdAt: now,
+        lastLoginAt: now,
+      };
+      const nextUsers = [newUser, ...users];
+      setUsers(nextUsers);
+      saveUsers(nextUsers);
+      startSessionForUser(newUser);
+      setAuthModalOpen(false);
+      showToast(`Welcome, ${newUser.name}! Gmail account created.`);
+      return { ok: true };
+    },
+    [firebaseServices, users, startSessionForUser, updateSettings, showToast]
+  );
+
+  const loginWithEmailPassword = useCallback(
+    async (emailInput: string, password: string): Promise<AuthResult> => {
+      const cleanEmail = emailInput.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { ok: false, message: 'Please enter a valid Gmail / email address.' };
+      }
+      if (!password) return { ok: false, message: 'Please enter your password.' };
+
+      if (firebaseServices) {
+        try {
+          const cred = await signInWithEmailAndPassword(
+            firebaseServices.auth,
+            cleanEmail,
+            password
+          );
+          setAuthModalOpen(false);
+          showToast(
+            `Welcome back, ${cred.user.displayName || cleanEmail}!`
+          );
+          return { ok: true };
+        } catch (error: unknown) {
+          const msg = error instanceof Error ? error.message : '';
+          if (!msg.includes('auth/operation-not-allowed')) {
+            // Check local salted-hash accounts if user registered locally first
+            const localMatch = users.find(
+              (u) => u.email?.toLowerCase() === cleanEmail && u.passwordHash
+            );
+            if (!localMatch) {
+              return {
+                ok: false,
+                message: mapFirebaseAuthError(error, 'Gmail login failed.'),
+              };
+            }
+          }
+        }
+      }
+
+      const user = users.find((u) => u.email?.toLowerCase() === cleanEmail);
+      if (!user) {
+        return {
+          ok: false,
+          message: 'No account found for this Gmail. Please sign up first.',
+        };
+      }
+      if (!user.passwordHash || !user.passwordSalt) {
+        return {
+          ok: false,
+          message: 'This Gmail uses 1-tap Google Sign-In. Tap "Login with Google" above.',
+        };
+      }
+      const attemptedHash = await hashPassword(password, user.passwordSalt);
+      if (attemptedHash !== user.passwordHash) {
+        return { ok: false, message: 'Incorrect password.' };
+      }
+      const now = new Date().toISOString();
+      const updatedUser = { ...user, lastLoginAt: now };
+      const nextUsers = users.map((u) => (u.id === user.id ? updatedUser : u));
+      setUsers(nextUsers);
+      saveUsers(nextUsers);
+      startSessionForUser(updatedUser);
+      setAuthModalOpen(false);
+      showToast(`Welcome back, ${updatedUser.name}!`);
+      return { ok: true };
+    },
+    [firebaseServices, users, startSessionForUser, showToast]
+  );
+
+  const sendEmailPasswordReset = useCallback(
+    async (emailInput: string): Promise<AuthResult> => {
+      const cleanEmail = emailInput.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { ok: false, message: 'Please enter a valid Gmail / email address.' };
+      }
+      if (!firebaseServices) {
+        return {
+          ok: false,
+          message: 'Connect Firebase Email/Password auth to send reset emails.',
+        };
+      }
+      try {
+        await sendPasswordResetEmail(firebaseServices.auth, cleanEmail);
+        return {
+          ok: true,
+          message: `Password reset email sent to ${cleanEmail}`,
+        };
+      } catch (error: unknown) {
+        return {
+          ok: false,
+          message: mapFirebaseAuthError(error, 'Could not send reset email.'),
+        };
+      }
+    },
+    [firebaseServices]
+  );
+
   const logout = useCallback(async () => {
     if (firebaseServices) {
       try {
@@ -670,6 +881,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         verifyOtpAndLogin,
         verifyOtpAndResetPassword,
         signInWithGoogle,
+        signUpWithEmailPassword,
+        loginWithEmailPassword,
+        sendEmailPasswordReset,
         logout,
       }}
     >

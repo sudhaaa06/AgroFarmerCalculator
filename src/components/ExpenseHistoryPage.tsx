@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Wallet } from 'lucide-react';
+import { FileText, Plus, Trash2, Wallet } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -15,6 +15,11 @@ import {
   summarizeGeneralExpenses,
 } from '../utils/calculations';
 import { formatDateDisplay, formatINR, getTodayISO } from '../utils/format';
+import {
+  buildCropExpenseReportOptions,
+  buildIncomeAndProfitLossReportOptions,
+  exportPdfReport,
+} from '../utils/pdfReport';
 import { HeroResult, ResultStat } from './ui/ResultCard';
 
 export const ExpenseHistoryPage: React.FC = () => {
@@ -23,6 +28,8 @@ export const ExpenseHistoryPage: React.FC = () => {
     deleteGeneralExpense,
     cropExpenses,
     deleteCropExpenseRecord,
+    harvestRecords,
+    settings,
     openCalculator,
     dict,
   } = useApp();
@@ -69,7 +76,32 @@ export const ExpenseHistoryPage: React.FC = () => {
             {dict.expensePageSubtitle}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              exportPdfReport(
+                tab === 'general'
+                  ? buildCropExpenseReportOptions(
+                      cropExpenses,
+                      generalExpenses,
+                      settings.farmerName,
+                      settings.location
+                    )
+                  : buildIncomeAndProfitLossReportOptions(
+                      harvestRecords,
+                      cropExpenses,
+                      generalExpenses,
+                      settings.farmerName,
+                      settings.location
+                    )
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-[#15803D] text-sm font-semibold transition-colors"
+          >
+            <FileText className="w-4 h-4 text-[#15803D]" />
+            <span>{tab === 'general' ? 'Expense PDF' : 'P&L PDF'}</span>
+          </button>
           <button
             type="button"
             onClick={() =>

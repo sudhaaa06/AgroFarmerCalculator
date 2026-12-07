@@ -7,6 +7,7 @@ import {
   EyeOff,
   KeyRound,
   Lock,
+  Mail,
   MessageSquareCode,
   Phone,
   ShieldCheck,
@@ -18,6 +19,7 @@ import { cleanMobileDigits } from '../../utils/authStorage';
 import { BrandLogo } from '../ui/BrandLogo';
 
 type LoginSubMode = 'password' | 'otp' | 'reset';
+type AuthChannel = 'mobile' | 'gmail';
 
 export const AuthModal: React.FC = () => {
   const {
@@ -34,17 +36,22 @@ export const AuthModal: React.FC = () => {
     verifyOtpAndLogin,
     verifyOtpAndResetPassword,
     signInWithGoogle,
+    signUpWithEmailPassword,
+    loginWithEmailPassword,
+    sendEmailPasswordReset,
   } = useAuth();
 
+  const [authChannel, setAuthChannel] = useState<AuthChannel>('mobile');
   const [loginSubMode, setLoginSubMode] = useState<LoginSubMode>('password');
   const [googlePickerOpen, setGooglePickerOpen] = useState(false);
   const [googleName, setGoogleName] = useState('');
   const [googleEmail, setGoogleEmail] = useState('');
 
-  // Mobile + Password + OTP fields
+  // Mobile / Gmail + Password + OTP fields
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [phone, setPhone] = useState('');
+  const [emailInput, setEmailInput] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -56,11 +63,13 @@ export const AuthModal: React.FC = () => {
   const [countdown, setCountdown] = useState(0);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!authModalOpen) {
       setErrorMsg(null);
+      setInfoMsg(null);
       setOtpSent(false);
       setOtpInput('');
       setDemoOtpBanner(null);
@@ -81,6 +90,7 @@ export const AuthModal: React.FC = () => {
 
   const resetFormErrors = () => {
     setErrorMsg(null);
+    setInfoMsg(null);
   };
 
   const switchMainTab = (mode: 'login' | 'signup') => {
@@ -90,6 +100,7 @@ export const AuthModal: React.FC = () => {
     setOtpInput('');
     setDemoOtpBanner(null);
     setErrorMsg(null);
+    setInfoMsg(null);
     setGooglePickerOpen(false);
   };
 
@@ -200,12 +211,53 @@ export const AuthModal: React.FC = () => {
       if (!res.ok) {
         if (res.fallbackToPicker) {
           setGooglePickerOpen(true);
+          setInfoMsg(res.message ?? null);
+        } else {
+          setErrorMsg(res.message ?? 'Google sign-in failed.');
         }
-        setErrorMsg(res.message ?? 'Google sign-in failed.');
       }
       return;
     }
     setGooglePickerOpen(true);
+  };
+
+  const handleGmailAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetFormErrors();
+
+    if (authModalMode === 'signup') {
+      if (password !== confirmPassword) {
+        setErrorMsg('Passwords do not match.');
+        return;
+      }
+      setSubmitting(true);
+      const res = await signUpWithEmailPassword({
+        name,
+        email: emailInput,
+        password,
+        location,
+      });
+      setSubmitting(false);
+      if (!res.ok) setErrorMsg(res.message ?? 'Gmail sign-up failed.');
+      return;
+    }
+
+    if (loginSubMode === 'reset') {
+      setSubmitting(true);
+      const res = await sendEmailPasswordReset(emailInput);
+      setSubmitting(false);
+      if (!res.ok) {
+        setErrorMsg(res.message ?? 'Reset failed.');
+      } else {
+        setInfoMsg(res.message ?? 'Password reset link sent.');
+      }
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await loginWithEmailPassword(emailInput, password);
+    setSubmitting(false);
+    if (!res.ok) setErrorMsg(res.message ?? 'Gmail login failed.');
   };
 
   return (
@@ -339,6 +391,12 @@ export const AuthModal: React.FC = () => {
                   </div>
                 )}
 
+                {infoMsg && (
+                  <p className="rounded-xl bg-[#DCFCE7]/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-xs font-medium text-[#14532D] dark:text-emerald-300">
+                    {infoMsg}
+                  </p>
+                )}
+
                 <form onSubmit={handleGoogleSubmit} className="space-y-3 pt-1">
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
@@ -420,13 +478,209 @@ export const AuthModal: React.FC = () => {
               <div className="relative flex items-center justify-center">
                 <div className="border-t border-gray-200 dark:border-gray-800 w-full" />
                 <span className="px-3 text-[11px] font-bold uppercase tracking-wider text-gray-400 bg-white dark:bg-gray-900 shrink-0">
-                  Or Mobile Number
+                  Or Continue With
                 </span>
                 <div className="border-t border-gray-200 dark:border-gray-800 w-full" />
               </div>
 
-              {/* SIGN UP FORM (Name + Mobile + Password + OTP Verification) */}
-              {authModalMode === 'signup' ? (
+              {/* Channel Switcher: Mobile Number vs Gmail / Email */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-gray-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthChannel('mobile');
+                    setLoginSubMode('password');
+                    resetFormErrors();
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    authChannel === 'mobile'
+                      ? 'bg-white dark:bg-gray-900 text-[#15803D] dark:text-emerald-400 shadow-xs'
+                      : 'text-gray-600 dark:text-gray-300'
+                  }`}
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Mobile + OTP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthChannel('gmail');
+                    setLoginSubMode('password');
+                    resetFormErrors();
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    authChannel === 'gmail'
+                      ? 'bg-white dark:bg-gray-900 text-[#15803D] dark:text-emerald-400 shadow-xs'
+                      : 'text-gray-600 dark:text-gray-300'
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Gmail + Password</span>
+                </button>
+              </div>
+
+              {authChannel === 'gmail' ? (
+                <form onSubmit={handleGmailAuthSubmit} className="space-y-3">
+                  {authModalMode === 'login' && (
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLoginSubMode('password');
+                          resetFormErrors();
+                        }}
+                        className={`px-2.5 py-1 rounded-lg ${
+                          loginSubMode === 'password'
+                            ? 'bg-[#DCFCE7] text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300'
+                            : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                        }`}
+                      >
+                        Gmail Login
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLoginSubMode('reset');
+                          resetFormErrors();
+                        }}
+                        className={`px-2.5 py-1 rounded-lg ${
+                          loginSubMode === 'reset'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                            : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                        }`}
+                      >
+                        Forgot Password
+                      </button>
+                    </div>
+                  )}
+
+                  {authModalMode === 'signup' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                          Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Your name"
+                          required
+                          className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#15803D]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                          Village / District
+                        </label>
+                        <input
+                          type="text"
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          placeholder="e.g., Thanjavur"
+                          className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#15803D]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                      Gmail / Email Address *
+                    </label>
+                    <div className="relative flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3">
+                      <Mail className="w-4 h-4 text-gray-400 shrink-0" />
+                      <input
+                        type="email"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="e.g., murugan@gmail.com"
+                        required
+                        className="w-full bg-transparent py-2.5 pl-2 text-sm text-gray-900 dark:text-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {(authModalMode === 'signup' || loginSubMode === 'password') && (
+                    <div className={authModalMode === 'signup' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                          Password *
+                        </label>
+                        <div className="relative flex items-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3">
+                          <Lock className="w-4 h-4 text-gray-400 shrink-0" />
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Min 6 chars"
+                            required
+                            className="w-full bg-transparent py-2.5 pl-2 pr-7 text-sm text-gray-900 dark:text-white focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((p) => !p)}
+                            className="text-gray-400 hover:text-gray-600"
+                            aria-label="Toggle password visibility"
+                          >
+                            {showPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {authModalMode === 'signup' && (
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                            Confirm Password *
+                          </label>
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="Re-enter password"
+                            required
+                            className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2.5 text-sm text-gray-900 dark:text-white focus:outline-none focus:border-[#15803D]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {infoMsg && (
+                    <p className="rounded-xl bg-[#DCFCE7]/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-xs font-medium text-[#14532D] dark:text-emerald-300">
+                      {infoMsg}
+                    </p>
+                  )}
+
+                  {errorMsg && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-2.5 rounded-xl bg-[#15803D] hover:bg-[#14532D] disabled:opacity-60 text-white text-sm font-bold transition-colors flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {submitting
+                        ? 'Please wait...'
+                        : authModalMode === 'signup'
+                          ? 'Create Gmail Account'
+                          : loginSubMode === 'reset'
+                            ? 'Send Password Reset Email'
+                            : 'Login with Gmail'}
+                    </span>
+                  </button>
+                </form>
+              ) : authModalMode === 'signup' ? (
                 <form onSubmit={handleSignUpSubmit} className="space-y-3">
                   {!otpSent ? (
                     <>

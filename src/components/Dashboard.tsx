@@ -1,23 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
+  Calendar,
   Clock,
+  CloudSunRain,
+  FileText,
+  LandPlot,
   Lightbulb,
   Search,
   Star,
-  Sun,
-  Sunrise,
-  Sunset,
+  TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
+import { AGRI_SERVICES } from '../data/agriServicesData';
 import { CALCULATORS, FARMING_TIPS } from '../data/calculators';
 import { CalculatorMeta } from '../types/calculator';
-import { formatDateDisplay, getGreetingPeriod, GreetingPeriod } from '../utils/format';
+import { formatDateDisplay, formatINR, getGreetingPeriod, getTodayISO, GreetingPeriod } from '../utils/format';
+import { AgriBadgeIcon } from './agri/AgriBadgeIcon';
 import { ColorfulCalcBadge, FarmPanoramaCard } from './ui/ColorfulIllustrations';
 import { CalculatorIcon } from './ui/IconMap';
+import { VoiceAssistantButton } from './voice/VoiceAssistantButton';
 
 export const CalculatorCard: React.FC<{
   calc: CalculatorMeta;
@@ -46,7 +51,13 @@ export const Dashboard: React.FC = () => {
     favorites,
     recentCalculators,
     savedCalculations,
+    landRecords,
+    harvestRecords,
+    cropExpenses,
+    generalExpenses,
+    cropCalendarTasks,
     openCalculator,
+    openAgriService,
     navigateTo,
   } = useApp();
   const { currentUser } = useAuth();
@@ -80,6 +91,17 @@ export const Dashboard: React.FC = () => {
     });
   }, [searchQuery, dict]);
 
+  const filteredAgriServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return AGRI_SERVICES;
+    return AGRI_SERVICES.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.subtitle.toLowerCase().includes(q) ||
+        s.keywords.some((k) => k.includes(q))
+    );
+  }, [searchQuery]);
+
   const quickAccessCalcs = useMemo(() => {
     const favMetas = CALCULATORS.filter((c) => favorites.includes(c.id));
     return favMetas.length > 0 ? favMetas.slice(0, 4) : CALCULATORS.slice(0, 4);
@@ -102,42 +124,133 @@ export const Dashboard: React.FC = () => {
     <div className="space-y-6">
       {/* Time-based Greeting + Search Bar */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] dark:bg-emerald-950 text-[#15803D] dark:text-emerald-300 flex items-center justify-center shrink-0">
-            {greetingPeriod === 'goodMorning' ? (
-              <Sunrise className="w-5 h-5 text-[#EAB308]" />
-            ) : greetingPeriod === 'goodAfternoon' ? (
-              <Sun className="w-5 h-5 text-[#EAB308]" />
-            ) : (
-              <Sunset className="w-5 h-5 text-amber-500" />
-            )}
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white dark:bg-gray-900 border border-emerald-200/80 dark:border-emerald-800 shadow-xs p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <img
+              src="/morning-farm.png"
+              alt="Farm Greeting"
+              className="w-full h-full object-contain"
+              loading="eager"
+            />
           </div>
           <h1 className="font-display text-xl sm:text-2xl font-extrabold text-gray-900 dark:text-white tracking-tight">
             {greetingText}
           </h1>
         </div>
 
-        <div className="relative max-w-2xl">
-        <Search className="w-5 h-5 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={dict.searchPlaceholder}
-          className="w-full rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white pl-12 pr-10 py-3.5 text-sm sm:text-base shadow-xs focus:outline-none focus:border-[#15803D] focus:ring-2 focus:ring-[#15803D]/20"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-gray-400 hover:text-gray-600"
-            aria-label="Clear search"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 max-w-3xl">
+          <div className="relative flex-1">
+            <Search className="w-5 h-5 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={dict.searchPlaceholder}
+              className="w-full rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white pl-12 pr-10 py-3.5 text-sm sm:text-base shadow-xs focus:outline-none focus:border-[#15803D] focus:ring-2 focus:ring-[#15803D]/20"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-gray-400 hover:text-gray-600"
+                aria-label="Clear search"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <VoiceAssistantButton onVoiceSearchQuery={(q) => setSearchQuery(q)} />
         </div>
       </div>
+
+      {/* Smart Farming Analytics & Quick Access Strip */}
+      {!searchQuery && (
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => openAgriService('farm-management')}
+            className="text-left bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 p-3.5 hover:border-[#15803D] transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-gray-500">
+              <span>Tracked Farm Land</span>
+              <LandPlot className="w-4 h-4 text-[#15803D]" />
+            </div>
+            <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-1">
+              {landRecords.reduce((s, r) => s + r.areaAcres, 0).toFixed(2)} ac
+            </p>
+            <p className="text-[11px] text-gray-400">{landRecords.length} plot(s) saved</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openAgriService('farm-management')}
+            className="text-left bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 p-3.5 hover:border-[#15803D] transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-gray-500">
+              <span>Farm Net P&amp;L</span>
+              <TrendingUp className="w-4 h-4 text-[#15803D]" />
+            </div>
+            {(() => {
+              const inc =
+                harvestRecords.reduce((s, h) => s + h.grossIncome, 0) ||
+                cropExpenses.reduce((s, c) => s + c.expectedIncome, 0);
+              const exp =
+                (harvestRecords.reduce((s, h) => s + h.totalExpense, 0) ||
+                  cropExpenses.reduce((s, c) => s + c.totalExpense, 0)) +
+                generalExpenses.reduce((s, e) => s + e.amount, 0);
+              const net = inc - exp;
+              return (
+                <>
+                  <p
+                    className={`text-lg font-extrabold mt-1 ${
+                      net >= 0 ? 'text-[#15803D] dark:text-emerald-400' : 'text-red-600'
+                    }`}
+                  >
+                    {formatINR(net)}
+                  </p>
+                  <p className="text-[11px] text-gray-400">View P&amp;L analytics</p>
+                </>
+              );
+            })()}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openAgriService('crop-calendar')}
+            className="text-left bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 p-3.5 hover:border-[#15803D] transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-gray-500">
+              <span>Crop Reminders</span>
+              <Calendar className="w-4 h-4 text-indigo-600" />
+            </div>
+            <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-1">
+              {cropCalendarTasks.filter((t) => !t.completed).length} Pending
+            </p>
+            <p className="text-[11px] text-gray-400">
+              {cropCalendarTasks.filter((t) => !t.completed && t.dueDate <= getTodayISO()).length} due today
+            </p>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => openAgriService('weather-advisory')}
+              className="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-200 hover:border-sky-400"
+            >
+              <CloudSunRain className="w-5 h-5 mb-1" />
+              <span className="text-xs font-bold">Weather</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openAgriService('pdf-reports')}
+              className="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-[#14532D] dark:text-emerald-200 hover:border-emerald-500"
+            >
+              <FileText className="w-5 h-5 mb-1" />
+              <span className="text-xs font-bold">PDF Report</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Quick Access (Favorites) */}
       {!searchQuery && (
@@ -229,16 +342,16 @@ export const Dashboard: React.FC = () => {
           )}
         </div>
 
-        {filteredCalculators.length === 0 ? (
+        {filteredCalculators.length === 0 && filteredAgriServices.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-8 text-center">
             <p className="font-bold text-gray-800 dark:text-gray-200">
-              No calculators matched "{searchQuery}"
+              No calculators or agri services matched "{searchQuery}"
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              Try searching for tractor, land, JCB, crop, expense, interest, EMI, or SIP.
+              Try searching for tractor, land, JCB, crop, FPO, organic, fertilizer, seed, market, or weather.
             </p>
           </div>
-        ) : (
+        ) : filteredCalculators.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredCalculators.map((calc) => (
               <CalculatorCard key={calc.id} calc={calc} />
@@ -250,8 +363,57 @@ export const Dashboard: React.FC = () => {
               />
             )}
           </div>
-        )}
+        ) : null}
       </section>
+
+      {/* Agri Services & Market Hub (7 Options) */}
+      {filteredAgriServices.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
+                Smart Farming &amp; Agri Hub
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
+                Weather, Mandi prices, Crop disease AI, Farm management, Crop calendar, Govt schemes, Machinery, FPO &amp; PDF reports
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateTo('agri-hub')}
+              className="text-sm font-semibold text-[#15803D] dark:text-emerald-400 hover:underline shrink-0"
+            >
+              View All ({AGRI_SERVICES.length})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+            {filteredAgriServices.map((svc) => (
+              <button
+                key={svc.id}
+                type="button"
+                onClick={() => openAgriService(svc.id)}
+                className="group touch-manipulation select-none text-left bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 p-4 shadow-xs hover:border-[#15803D] dark:hover:border-emerald-500 active:scale-[0.98] transition-all flex items-start gap-3"
+              >
+                <AgriBadgeIcon id={svc.id} className="w-11 h-11" iconClassName="w-5 h-5" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <h3 className="font-display font-bold text-sm sm:text-base text-gray-900 dark:text-white group-hover:text-[#15803D] dark:group-hover:text-emerald-400 truncate">
+                      {svc.title}
+                    </h3>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#DCFCE7] text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
+                      {svc.badge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
+                    {svc.subtitle}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Saved Calculations Preview + Farming Tips */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -5,17 +5,21 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  FileText,
   Printer,
   RotateCcw,
   Share2,
   Sparkles,
   Star,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { CALCULATORS } from '../../data/calculators';
 import { CalculatorId } from '../../types/calculator';
+import { exportPdfReport } from '../../utils/pdfReport';
 import { downloadTextReport, shareCalculationText } from '../../utils/storage';
+import { speakText } from '../../utils/voiceAssistant';
 import { ColorfulCalcBadge } from './ColorfulIllustrations';
 
 interface CalculatorShellProps {
@@ -121,6 +125,41 @@ export const CalculatorShell: React.FC<CalculatorShellProps> = ({
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleExportPdf = () => {
+    if (!saveData) return;
+    exportPdfReport({
+      title: saveData.defaultTitle || meta.name,
+      subtitle: meta.description,
+      farmerName: settings.farmerName || undefined,
+      location: settings.location || undefined,
+      summaryCards: [
+        {
+          label: saveData.primaryLabel,
+          value: saveData.primaryValue,
+          highlight: true,
+        },
+      ],
+      sections: [
+        { heading: 'Input Values', rows: saveData.inputsSummary },
+        { heading: 'Calculation Summary', rows: saveData.resultsSummary },
+      ],
+    });
+  };
+
+  const handleSpeakResult = () => {
+    if (!saveData) return;
+    const summarySentence = `${dict.calcNames[calculatorId] ?? meta.name}. ${saveData.primaryLabel}: ${saveData.primaryValue}. ${saveData.resultsSummary
+      .slice(0, 3)
+      .map((r) => `${r.label} ${r.value}`)
+      .join('. ')}`;
+    const ok = speakText(summarySentence, settings.language);
+    if (!ok) {
+      showToast('Voice playback unavailable on this browser', 'info');
+    } else {
+      showToast('Reading result aloud...');
+    }
   };
 
   return (
@@ -235,6 +274,22 @@ export const CalculatorShell: React.FC<CalculatorShellProps> = ({
                 >
                   <Printer className="w-4 h-4" />
                   <span>{dict.print}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPdf}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                >
+                  <FileText className="w-4 h-4 text-[#15803D]" />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSpeakResult}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold border border-emerald-200 dark:border-emerald-800 bg-[#DCFCE7]/70 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 hover:bg-[#DCFCE7] transition-colors"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>Speak</span>
                 </button>
               </div>
             </div>

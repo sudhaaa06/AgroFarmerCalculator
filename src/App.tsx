@@ -39,6 +39,11 @@ const ExpenseHistoryPage = lazy(() =>
     default: m.ExpenseHistoryPage,
   }))
 );
+const AgriServicesHub = lazy(() =>
+  import('./components/agri/AgriServicesHub').then((m) => ({
+    default: m.AgriServicesHub,
+  }))
+);
 
 const ModuleFallback: React.FC = () => <LoadingScreen inline />;
 
@@ -87,6 +92,12 @@ const MainView: React.FC = () => {
       return <Dashboard />;
     case 'calculators':
       return <AllCalculators />;
+    case 'agri-hub':
+      return (
+        <Suspense fallback={<ModuleFallback />}>
+          <AgriServicesHub />
+        </Suspense>
+      );
     case 'saved':
       return <SavedCalculationsPage />;
     case 'expenses':
@@ -106,14 +117,9 @@ export function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [fadingOut, setFadingOut] = useState(false);
 
-  const handleSkipSplash = () => {
-    setFadingOut(true);
-    window.setTimeout(() => setShowSplash(false), 250);
-  };
-
   useEffect(() => {
-    const fadeTimer = window.setTimeout(() => setFadingOut(true), 25000);
-    const removeTimer = window.setTimeout(() => setShowSplash(false), 25300);
+    const fadeTimer = window.setTimeout(() => setFadingOut(true), 5500);
+    const removeTimer = window.setTimeout(() => setShowSplash(false), 5800);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(removeTimer);
@@ -123,13 +129,7 @@ export function App() {
   return (
     <AppProvider>
       <AuthProvider>
-        {showSplash && (
-          <LoadingScreen
-            fadingOut={fadingOut}
-            durationSeconds={25}
-            onSkip={handleSkipSplash}
-          />
-        )}
+        {showSplash && <LoadingScreen fadingOut={fadingOut} />}
         <AppLayout>
           <MainView />
         </AppLayout>

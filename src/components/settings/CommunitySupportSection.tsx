@@ -92,11 +92,11 @@ export const CommunitySupportSection: React.FC = () => {
     try {
       let logoFile: File | null = null;
       try {
-        const res = await fetch('/logo.jpg');
+        const res = await fetch('/logo.png');
         if (res.ok) {
           const blob = await res.blob();
-          logoFile = new File([blob], 'farmer-calculator-logo.jpg', {
-            type: 'image/jpeg',
+          logoFile = new File([blob], 'farmer-calculator-logo.png', {
+            type: 'image/png',
           });
         }
       } catch {

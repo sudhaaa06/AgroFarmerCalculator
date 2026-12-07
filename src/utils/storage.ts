@@ -1,8 +1,13 @@
 import {
   AppSettings,
   CalculatorId,
+  CropCalendarTask,
   CropExpenseRecord,
   GeneralExpense,
+  HarvestRecord,
+  LandRecord,
+  MachineryBooking,
+  MachineryListing,
   SavedCalculation,
 } from '../types/calculator';
 
@@ -10,6 +15,11 @@ const KEYS = {
   SAVED_CALCULATIONS: 'fc_saved_calculations_v1',
   GENERAL_EXPENSES: 'fc_general_expenses_v1',
   CROP_EXPENSES: 'fc_crop_expenses_v1',
+  LAND_RECORDS: 'fc_land_records_v1',
+  HARVEST_RECORDS: 'fc_harvest_records_v1',
+  CROP_CALENDAR: 'fc_crop_calendar_v1',
+  MACHINERY_LISTINGS: 'fc_machinery_listings_v1',
+  MACHINERY_BOOKINGS: 'fc_machinery_bookings_v1',
   FAVORITES: 'fc_favorites_v1',
   RECENT: 'fc_recent_calculators_v1',
   SETTINGS: 'fc_settings_v1',
@@ -66,6 +76,46 @@ export function loadCropExpenses(): CropExpenseRecord[] {
 
 export function saveCropExpenses(items: CropExpenseRecord[]): void {
   safeWrite(KEYS.CROP_EXPENSES, items);
+}
+
+export function loadLandRecords(): LandRecord[] {
+  return safeRead<LandRecord[]>(KEYS.LAND_RECORDS, []);
+}
+
+export function saveLandRecords(items: LandRecord[]): void {
+  safeWrite(KEYS.LAND_RECORDS, items);
+}
+
+export function loadHarvestRecords(): HarvestRecord[] {
+  return safeRead<HarvestRecord[]>(KEYS.HARVEST_RECORDS, []);
+}
+
+export function saveHarvestRecords(items: HarvestRecord[]): void {
+  safeWrite(KEYS.HARVEST_RECORDS, items);
+}
+
+export function loadCropCalendarTasks(): CropCalendarTask[] {
+  return safeRead<CropCalendarTask[]>(KEYS.CROP_CALENDAR, []);
+}
+
+export function saveCropCalendarTasks(items: CropCalendarTask[]): void {
+  safeWrite(KEYS.CROP_CALENDAR, items);
+}
+
+export function loadMachineryListings(): MachineryListing[] {
+  return safeRead<MachineryListing[]>(KEYS.MACHINERY_LISTINGS, []);
+}
+
+export function saveMachineryListings(items: MachineryListing[]): void {
+  safeWrite(KEYS.MACHINERY_LISTINGS, items);
+}
+
+export function loadMachineryBookings(): MachineryBooking[] {
+  return safeRead<MachineryBooking[]>(KEYS.MACHINERY_BOOKINGS, []);
+}
+
+export function saveMachineryBookings(items: MachineryBooking[]): void {
+  safeWrite(KEYS.MACHINERY_BOOKINGS, items);
 }
 
 export function loadFavorites(): CalculatorId[] {
